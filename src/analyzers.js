@@ -1362,15 +1362,9 @@ function extractPythonImports(root) {
     return imports;
 }
 
-function analyzeFile(filePath, rootDir, lang, parser, checkDocs) {
-    const rel = toPosix(path.relative(rootDir, filePath));
-    const stat = fs.statSync(filePath);
-    if (stat.size > 2000000) {
-        return { error: `${rel}: file larger than 2 MB, skipped` };
-    }
-    let src = fs.readFileSync(filePath, 'utf8');
+function analyzeSource(src, rel, lang, parser, checkDocs, filePath = rel) {
     if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
-    const isInit = lang === 'python' && path.basename(filePath) === '__init__.py';
+    const isInit = lang === 'python' && path.basename(rel) === '__init__.py';
 
     const tree = parser.parse(src);
     try {
@@ -1379,7 +1373,7 @@ function analyzeFile(filePath, rootDir, lang, parser, checkDocs) {
         const funcs = extractFunctions(root, rel, lang);
         const stats = tokenStats(root, src, lang);
         const sec = securityScan(src, rel, lang);
-        const bugs = bugScan(root, src, rel, lang);
+        const bugs = bugScan(root, src, lang);
         const style = styleScan(root, src, rel, lang, isInit, checkDocs);
         const pyImports = lang === 'python' ? extractPythonImports(root) : [];
         return {
@@ -1388,6 +1382,16 @@ function analyzeFile(filePath, rootDir, lang, parser, checkDocs) {
     } finally {
         tree.delete();
     }
+}
+
+function analyzeFile(filePath, rootDir, lang, parser, checkDocs) {
+    const rel = toPosix(path.relative(rootDir, filePath));
+    const stat = fs.statSync(filePath);
+    if (stat.size > 2000000) {
+        return { error: `${rel}: file larger than 2 MB, skipped` };
+    }
+    const src = fs.readFileSync(filePath, 'utf8');
+    return analyzeSource(src, rel, lang, parser, checkDocs, filePath);
 }
 
 function buildClasses(fileInfos) {
@@ -1454,6 +1458,7 @@ function buildClasses(fileInfos) {
 module.exports = {
     LINE_LIMIT,
     dunder,
+    analyzeSource,
     analyzeFile,
     buildClasses
 };

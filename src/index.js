@@ -474,4 +474,13 @@ async function main(argv) {
     return 0;
 }
 
-module.exports = { VERSION, main, analyze };
+module.exports = {
+    VERSION,
+    main,
+    analyze,
+    parsers: require('./parsers'),
+    analyzers: require('./analyzers'),
+    metrics: require('./metrics'),
+    diagrams: require('./diagrams'),
+    render: require('./render')
+};
