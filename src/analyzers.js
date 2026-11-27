@@ -1322,15 +1322,17 @@ function extractPythonImports(root) {
     while (stack.length > 0) {
         const n = stack.pop();
         if (n.type === 'import_statement') {
+            const line = n.startPosition.row + 1;
             for (let i = 0; i < n.namedChildCount; i++) {
                 const c = n.namedChild(i);
-                if (c.type === 'dotted_name') imports.push({ kind: 'import', name: c.text });
+                if (c.type === 'dotted_name') imports.push({ kind: 'import', name: c.text, line });
                 else if (c.type === 'aliased_import') {
                     const nm = c.childForFieldName('name');
-                    if (nm) imports.push({ kind: 'import', name: nm.text });
+                    if (nm) imports.push({ kind: 'import', name: nm.text, line });
                 }
             }
         } else if (n.type === 'import_from_statement') {
+            const line = n.startPosition.row + 1;
             const modNode = n.childForFieldName('module_name');
             let level = 0;
             let mod = '';
@@ -1355,7 +1357,7 @@ function extractPythonImports(root) {
                     if (nm) names.push(nm.text);
                 }
             }
-            imports.push({ kind: 'from', level, module: mod, names });
+            imports.push({ kind: 'from', level, module: mod, names, line });
         }
         for (let i = n.childCount - 1; i >= 0; i--) stack.push(n.child(i));
     }

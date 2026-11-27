@@ -334,7 +334,7 @@ function moduleName(rel) {
 }
 
 function pythonImportDeps(fi, modmap) {
-    const deps = new Set();
+    const deps = new Map(); // rel2 -> line
     for (const imp of fi.pyImports || []) {
         let cands = [];
         if (imp.kind === 'import') {
@@ -352,17 +352,18 @@ function pythonImportDeps(fi, modmap) {
         for (const c of cands) {
             if (!c) continue;
             for (const [m, rel2] of modmap.entries()) {
-                if (rel2 !== fi.rel && (m === c || m.endsWith('.' + c))) deps.add(rel2);
+                if (rel2 !== fi.rel && (m === c || m.endsWith('.' + c))) {
+                    if (!deps.has(rel2)) deps.set(rel2, imp.line || 1);
+                }
             }
         }
     }
     return deps;
 }
 
-function checkArchitecture(filePath, fileInfos, classes) {
-    const cfg = JSON.parse(readText(filePath));
-    const layers = cfg.layers || {};
-    const allow = cfg.allow || {};
+function findArchitectureViolations(cfg, fileInfos, classes) {
+    const layers = (cfg && cfg.layers) || {};
+    const allow = (cfg && cfg.allow) || {};
 
     const layerOf = (rel) => {
         const low = '/' + rel.toLowerCase();
@@ -379,34 +380,68 @@ function checkArchitecture(filePath, fileInfos, classes) {
     for (const fi of fileInfos) {
         if (fi.lang === 'python') modmap.set(moduleName(fi.rel), fi.rel);
     }
-    const byFile = new Map();
+    const byFile = new Map(); // rel -> Map<targetRel, { line, targetClass }>
     for (const c of Object.values(classes)) {
-        if (!byFile.has(c.rel)) byFile.set(c.rel, new Set());
+        if (!byFile.has(c.rel)) byFile.set(c.rel, new Map());
+        const fileDeps = byFile.get(c.rel);
         for (const x of c.refs) {
-            if (classes[x]) byFile.get(c.rel).add(classes[x].rel);
+            if (classes[x]) {
+                const targetRel = classes[x].rel;
+                if (!fileDeps.has(targetRel)) {
+                    fileDeps.set(targetRel, { line: c.line || 1, targetClass: classes[x].name });
+                }
+            }
         }
     }
 
     let total = 0;
     let viol = 0;
     const problems = [];
+    const violations = [];
     for (const fi of fileInfos) {
         const la = layerOf(fi.rel);
         if (!la) continue;
-        const rawDeps = fi.lang === 'python' ? pythonImportDeps(fi, modmap) : (byFile.get(fi.rel) || new Set());
-        const deps = [...rawDeps].filter((d) => d !== fi.rel).sort();
+        const rawMap = fi.lang === 'python'
+            ? pythonImportDeps(fi, modmap)
+            : (byFile.get(fi.rel) || new Map());
+        const deps = [...rawMap.keys()].filter((d) => d !== fi.rel).sort();
         for (const d of deps) {
             const lb = layerOf(d);
             if (!lb || lb === la) continue;
             total += 1;
-            if (!(allow[la] || []).includes(lb)) {
+            const allowedLayers = allow[la] || [];
+            if (!allowedLayers.includes(lb)) {
                 viol += 1;
-                problems.push(`layer violation: ${fi.rel} (${la}) -> ${d} (${lb})`);
+                const meta = rawMap.get(d);
+                const line = typeof meta === 'number' ? meta : (meta && meta.line) || 1;
+                const targetClass = typeof meta === 'object' && meta ? meta.targetClass : null;
+                const message = `layer violation: ${fi.rel} (${la}) -> ${d} (${lb})`;
+                problems.push(message);
+                violations.push({
+                    file: fi.rel,
+                    fromLayer: la,
+                    targetFile: d,
+                    toLayer: lb,
+                    targetClass,
+                    line,
+                    allowedLayers,
+                    message
+                });
             }
         }
     }
     const score = total === 0 ? 10.0 : Math.round(10.0 * (1 - viol / total) * 10) / 10;
-    return { value: score, note: `${viol} violations in ${total} cross-layer dependencies`, missing: problems };
+    return {
+        value: score,
+        note: `${viol} violations in ${total} cross-layer dependencies`,
+        missing: problems,
+        violations
+    };
+}
+
+function checkArchitecture(filePath, fileInfos, classes) {
+    const cfg = JSON.parse(readText(filePath));
+    return findArchitectureViolations(cfg, fileInfos, classes);
 }
 
 // --- Coverage Reports (JaCoCo / lcov / Cobertura) ---
@@ -499,5 +534,6 @@ module.exports = {
     parseSequence,
     checkSequence,
     checkUsecases,
+    findArchitectureViolations,
     checkArchitecture
 };

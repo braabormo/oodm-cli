@@ -997,6 +997,10 @@ function toggleAllDetails(open) {
 
 module.exports = {
     DIM_ORDER,
+    DIM_META,
+    STATUS_META,
+    METRIC_META,
+    DETAIL_META,
     renderTable,
     renderCsv,
     renderMd,
