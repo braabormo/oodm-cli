@@ -34,6 +34,13 @@ const IMPORT_SKIP_TYPES = new Set([
     'preproc_include', 'use_declaration', 'namespace_use_declaration'
 ]);
 
+const SIGNATURE_SKIP_TYPES = new Set([
+    'parameter_list', 'formal_parameters', 'formal_parameter_list',
+    'function_value_parameters', 'method_parameters', 'parameters',
+    'primary_constructor', 'constructor_initializer', 'type_parameter_list',
+    'attribute_list', 'method_signature', 'function_signature'
+]);
+
 const DEC_TYPES = new Set([
     'if_statement', 'elif_clause', 'else_if_clause', 'if_expression', 'if_element',
     'for_statement', 'enhanced_for_statement', 'foreach_statement', 'for_in_statement',
@@ -1636,12 +1643,25 @@ function extractPythonImports(root) {
     return imports;
 }
 
-function extractCodeTokens(root) {
+function extractCodeTokens(root, lang) {
+    const family = LANGS[lang] ? LANGS[lang].family : null;
+    const fam = family ? FAM[family] : null;
     const out = [];
     const stack = [root];
     while (stack.length > 0) {
         const n = stack.pop();
-        if (n.type.includes('comment') || IMPORT_SKIP_TYPES.has(n.type)) continue;
+        const t = n.type;
+        if (t.includes('comment') || IMPORT_SKIP_TYPES.has(t) || SIGNATURE_SKIP_TYPES.has(t)) continue;
+        if (fam && fam.funcs.has(t) && family !== 'dart') {
+            const body = nodeBody(n);
+            if (body) stack.push(body);
+            continue;
+        }
+        if (fam && fam.classes.has(t) && family !== 'go') {
+            const body = nodeBody(n);
+            if (body) stack.push(body);
+            continue;
+        }
         if (n.childCount === 0) {
             if (n.endIndex === n.startIndex) continue;
             const txt = n.text.trim();
@@ -1663,7 +1683,7 @@ function analyzeSource(src, rel, lang, parser, checkDocs = false, filePath = rel
         const { classes, pendingMethods } = extractClassesFromTree(root, rel, lang);
         const funcs = extractFunctions(root, rel, lang);
         const stats = tokenStats(root, src, lang);
-        const tokens = extractCodeTokens(root);
+        const tokens = extractCodeTokens(root, lang);
         const sec = securityScan(src, rel, lang);
         const bugs = bugScan(root, src, rel, lang);
         const style = styleScan(root, src, rel, lang, isInit, checkDocs);
