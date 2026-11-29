@@ -30,14 +30,14 @@ const STATUS_META = {
 const METRIC_META = {
     1: {
         nameAr: 'الاقتران بين الكائنات (CBO)',
-        scaleEn: 'Avg classes coupled / class · Ideal: ≤ 4',
-        scaleAr: 'متوسط الكلاسات المرتبطة بكل كلاس · المستهدف: ≤ 4',
-        descEn: 'Measures how many other classes each class directly depends on. High coupling makes changes ripple across the codebase and makes testing harder.',
-        descAr: 'يقيس متوسط عدد الكلاسات الأخرى التي يعتمد عليها كل كلاس مباشرة. كلما ارتفع الرقم زادت صعوبة تعديل كلاس دون كسر كلاسات أخرى.',
+        scaleEn: 'Avg efferent deps (Ce) / class · Ideal: ≤ 4',
+        scaleAr: 'متوسط التبعيات الصادرة (Ce) لكل كلاس · المستهدف: ≤ 4',
+        descEn: 'Measures Efferent Coupling (Ce): how many other classes each class directly depends on. Afferent Coupling (Ca) and Instability (I = Ce / (Ca + Ce)) are reported separately so core shared types are not penalized.',
+        descAr: 'يقيس الاقتران الصادر (Ce): متوسط عدد الكلاسات التي يعتمد عليها كل كلاس مباشرة. يتم عرض الاقتران الوارد (Ca) ومعامل عدم الاستقرار (I) بشكل منفصل حتى لا تُعاقَب الكلاسات الأساسية المشتركة.',
         tipBadEn: 'Break up God classes, inject dependencies through interfaces (DIP), and extract shared logic into focused helper services.',
         tipBadAr: 'قسّم الكلاسات الضخمة (God Classes)، اعتمد على حقن التبعيات عبر الواجهات (Interfaces)، وانقل المنطق المشترك إلى خدمات صغيرة مستقلة.',
-        tipGoodEn: 'Great low coupling! Keep classes focused on a single responsibility as new features are added.',
-        tipGoodAr: 'اقتران منخفض وممتاز! حافظ على استقلالية الكلاسات ومبدأ المسؤولية الواحدة عند إضافة ميزات جديدة.',
+        tipGoodEn: 'Great low efferent coupling! Keep classes focused on a single responsibility as new features are added.',
+        tipGoodAr: 'اقتران صادر منخفض وممتاز! حافظ على استقلالية الكلاسات ومبدأ المسؤولية الواحدة عند إضافة ميزات جديدة.',
         eval: (v) => (v <= 3 ? ['excellent', 95] : v <= 6 ? ['good', 75] : v <= 10 ? ['acceptable', 48] : ['poor', 20])
     },
     2: {
@@ -71,15 +71,15 @@ const METRIC_META = {
     },
     4: {
         nameAr: 'مؤشر قابلية الصيانة (MI)',
-        scaleEn: 'Scale: 0 – 100 · Ideal: ≥ 80',
-        scaleAr: 'المقياس: من 0 إلى 100 · المستهدف: ≥ 80',
-        descEn: 'Composite score (0 to 100) combining code volume, cyclomatic complexity, lines of code, and comments to gauge how easy files are to maintain.',
-        descAr: 'درجة شاملة من 100 تدمج حجم الكود والتعقيد الدوري وعدد الأسطر والتعليقات لتقدير مدى سهولة قراءة الملفات وتعديلها لاحقاً.',
-        tipBadEn: 'Start with the weakest files listed below: break long files into smaller modules, simplify nested conditions, and add brief explanatory comments.',
-        tipBadAr: 'ابدأ بأضعف الملفات المذكورة في قسم التفاصيل أدناه: قسّم الملفات الطويلة لوحدات أصغر، بسّط الشروط المتداخلة، وأضف تعليقات توضيحية موجزة.',
-        tipGoodEn: 'Your files are clean and maintainable. Keep an eye on the lowest-scoring files in the details section so they do not grow unchecked.',
-        tipGoodAr: 'ملفات المشروع سهلة الصيانة والقراءة. راقب فقط أضعف الملفات في قسم التفاصيل لمنع تضخمها مستقبلاً.',
-        eval: (v) => (v >= 80 ? ['excellent', v] : v >= 65 ? ['good', v] : v >= 50 ? ['acceptable', v] : ['poor', Math.max(10, v)])
+        scaleEn: 'Visual Studio MI (0–100) · Good: ≥ 20, Caution: 10–19',
+        scaleAr: 'معيار Visual Studio (0–100) · جيد: ≥ 20، مقبول: 10–19',
+        descEn: 'Microsoft Visual Studio Maintainability Index (0 to 100) computed per function from Halstead Volume, Cyclomatic Complexity, and SLOC, then averaged per file (no comment-ratio penalty).',
+        descAr: 'مؤشر قابلية الصيانة وفق معيار Microsoft Visual Studio (من 0 إلى 100)، يُحسب على مستوى كل دالة من حجم Halstead والتعقيد الدوري وعدد الأسطر ثم يُؤخذ متوسط الدوال للملف (دون عقوبة غياب التعليقات).',
+        tipBadEn: 'Start with the weakest files listed below (MI < 20): split long functions into smaller focused helpers and simplify deeply nested branches.',
+        tipBadAr: 'ابدأ بأضعف الملفات المذكورة في قسم التفاصيل أدناه (MI < 20): قسّم الدوال الطويلة إلى دوال فرعية واضحة وبسّط التفرعات المعقدة.',
+        tipGoodEn: 'Your files meet Microsoft Visual Studio maintainability standards (≥ 20). Watch the lowest-scoring files in the details section so they do not grow unchecked.',
+        tipGoodAr: 'ملفات المشروع تحقق معيار Microsoft لقابلية الصيانة (≥ 20). راقب فقط أضعف الملفات في قسم التفاصيل لمنع تضخمها مستقبلاً.',
+        eval: (v) => (v >= 50 ? ['excellent', Math.min(100, Math.round(80 + (v - 50) * 0.4))] : v >= 20 ? ['good', Math.round(60 + ((v - 20) / 30) * 20)] : v >= 10 ? ['acceptable', Math.round(35 + (v - 10) * 2.5)] : ['poor', Math.max(10, Math.round(v * 3))])
     },
     5: {
         nameAr: 'التعقيد الدوري (Cyclomatic Complexity)',
@@ -139,6 +139,8 @@ const METRIC_META = {
         tipBadAr: 'إذا كان الكود يعتمد على شروط لفحص نوع الكائن (if/switch)، استبدلها بتعدد الأشكال أو Interfaces. (القيمة 0 طبيعية إذا كان المشروع يعتمد على التركيب Composition بدلاً من الوراثة).',
         tipGoodEn: 'Good use of polymorphism! Subclasses extend behavior cleanly without modifying existing callers.',
         tipGoodAr: 'استخدام ممتاز لتعدد الأشكال! يمكنك توسيع النظام بإضافة أنواع جديدة دون تعديل الكود القديم.',
+        tipNaEn: 'Not applicable: no inheritance hierarchy with descendants (NOC = 0). This is completely normal in modern composition-based, VSA, or functional architectures and does not reduce your overall score.',
+        tipNaAr: 'غير منطبق: لا توجد شجرة وراثة بكلاسات أبناء (NOC = 0). هذا طبيعي جداً في المعماريات الحديثة المعتمدة على التركيب (Composition / VSA) ولا يخصم من التقييم العام.',
         eval: (v) => (v >= 0.15 ? ['excellent', Math.min(100, 60 + v * 100)] : v >= 0.05 ? ['good', 76] : ['acceptable', v > 0 ? 55 : 45])
     },
     10: {
@@ -227,25 +229,47 @@ const METRIC_META = {
         nameAr: 'جودة الأسلوب وقابلية القراءة (Style Score)',
         scaleEn: 'Scale: 0 – 10 · Ideal: ≥ 8.5',
         scaleAr: 'المقياس: من 0 إلى 10 · المستهدف: ≥ 8.5',
-        descEn: 'Scores code readability and adherence to conventions (line length ≤ 100, naming, function length ≤ 50, parameter count ≤ 5, nesting ≤ 4, docs).',
-        descAr: 'درجة من 10 تقيس نظافة الكود والتزامه بقواعد التنسيق (طول السطر ≤ 100، التسمية السليمة، طول الدالة ≤ 50، عدد المعاملات ≤ 5، التداخل ≤ 4، والتوثيق).',
-        tipBadEn: 'Check "Most frequent style issues" below: enable an auto-formatter (Prettier/Black/Spotless), break long functions, and document public APIs (or use --no-docstring-check if docs are optional).',
-        tipBadAr: 'راجع "أكثر مشاكل الأسلوب تكراراً" أدناه: فعّل منسّق كود تلقائي (Prettier/Black)، اختصر الدوال الطويلة، وأضف توثيقاً للدوال العامة (أو استخدم --no-docstring-check إذا لم يكن التوثيق مطلوباً).',
+        descEn: 'Scores code readability and adherence to conventions (language-aware line length ≤ 100/120, naming, function length ≤ 50, parameter count ≤ 5, nesting ≤ 4; pass --check-docstrings to enforce API docs).',
+        descAr: 'درجة من 10 تقيس نظافة الكود والتزامه بقواعد التنسيق (طول السطر حسب اللغة ≤ 100/120، التسمية السليمة، طول الدالة ≤ 50، عدد المعاملات ≤ 5، التداخل ≤ 4؛ ويمكن تفعيل فحص التوثيق بـ --check-docstrings).',
+        tipBadEn: 'Check "Most frequent style issues" below: enable an auto-formatter (dotnet format / Prettier / Black / Spotless), break long functions, and reduce deep nesting.',
+        tipBadAr: 'راجع "أكثر مشاكل الأسلوب تكراراً" أدناه: فعّل منسّق كود تلقائي (dotnet format / Prettier / Black)، اختصر الدوال الطويلة، وقلّل التداخل العميق.',
         tipGoodEn: 'Clean, consistent, and readable codebase!',
         tipGoodAr: 'كود نظيف ومتسق وسهل القراءة!',
         eval: (v) => (v >= 8.5 ? ['excellent', v * 10] : v >= 7.0 ? ['good', v * 10] : v >= 5.0 ? ['acceptable', v * 10] : ['poor', Math.max(10, v * 10)])
+    },
+    17: {
+        nameAr: 'نسبة تكرار الكود (Code Duplication)',
+        scaleEn: 'Duplicated SLOC · Ideal: ≤ 3% (SonarQube)',
+        scaleAr: 'نسبة الأسطر المكررة · المستهدف: ≤ 3% (معيار SonarQube)',
+        descEn: 'Token-based clone detection (CPD) measuring the percentage of source lines involved in duplicated logic blocks (≥ 50 tokens and ≥ 6 lines, ignoring comments and imports).',
+        descAr: 'كاشف للكتل البرمجية المكررة مبني على الـ Tokens (بأسلوب CPD/SonarQube)، يقيس نسبة الأسطر الداخلة في منطق مكرر (≥ 50 توكن و≥ 6 أسطر مع تجاهل التعليقات والـ imports).',
+        tipBadEn: 'Inspect the duplicated blocks listed below and extract shared logic into reusable helper methods, services, or generic base abstractions.',
+        tipBadAr: 'راجع الكتل المكررة المذكورة في قسم التفاصيل أدناه واستخرج المنطق المشترك إلى دوال مساعدة أو خدمات قابلة لإعادة الاستخدام.',
+        tipGoodEn: 'Very low code duplication (≤ 5%)! Business logic is well factored and DRY.',
+        tipGoodAr: 'نسبة تكرار منخفضة جداً (≤ 5%)! المنطق البرمجي منظّم ويلتزم بمبدأ عدم التكرار (DRY).',
+        eval: (v) => (v <= 3 ? ['excellent', Math.max(85, Math.round(100 - v * 4))] : v <= 5 ? ['good', Math.round(85 - (v - 3) * 5)] : v <= 10 ? ['acceptable', Math.round(65 - (v - 5) * 4)] : ['poor', Math.max(10, Math.round(40 - (v - 10) * 2))])
     }
 };
 
 const DETAIL_META = {
     'CBO - most coupled classes': {
-        en: 'Most Coupled Classes (Highest CBO)',
-        ar: 'أكثر الكلاسات اقتراناً (الأعلى في CBO)',
-        descEn: 'Classes connected to the largest number of other classes. Consider decoupling these first.',
-        descAr: 'الكلاسات المرتبطة بأكبر عدد من الكلاسات الأخرى؛ ابدأ بفك الارتباط منها لتقليل هشاشة التصميم.',
+        metricId: 1,
+        en: 'Most Coupled Classes (Highest Efferent Coupling Ce)',
+        ar: 'أكثر الكلاسات اقتراناً (الأعلى في الاقتران الصادر Ce)',
+        descEn: 'Classes that depend on the largest number of other classes (Ce), along with their Afferent Coupling (Ca) and Instability (I).',
+        descAr: 'الكلاسات التي تعتمد على أكبر عدد من الكلاسات الأخرى (Ce)، مع عرض الاقتران الوارد (Ca) ومعامل عدم الاستقرار (I).',
         tone: 'warn'
     },
+    'Ca - most depended-on classes (Afferent & Instability)': {
+        metricId: 1,
+        en: 'Most Depended-On Classes (Afferent Coupling Ca & Instability I)',
+        ar: 'أكثر الكلاسات اعتماداً عليها (الاقتران الوارد Ca وعدم الاستقرار I)',
+        descEn: 'Core abstractions/entities referenced by many other classes. Low Instability (I ≈ 0.00) is healthy and expected for shared domain types.',
+        descAr: 'الكلاسات الأساسية التي يعتمد عليها باقي المشروع. انخفاض عدم الاستقرار (I ≈ 0.00) أمر صحي وطبيعي للأنواع المشتركة ويجب تعديلها بحذر.',
+        tone: 'info'
+    },
     'LCOM - least cohesive classes': {
+        metricId: 2,
         en: 'Least Cohesive Classes (Highest LCOM)',
         ar: 'أقل الكلاسات تماسكاً (الأعلى في LCOM)',
         descEn: 'Classes whose methods rarely share fields—strong candidates to be split into smaller classes.',
@@ -253,13 +277,23 @@ const DETAIL_META = {
         tone: 'warn'
     },
     'MI - weakest files': {
-        en: 'Hardest-to-Maintain Files (Lowest MI)',
-        ar: 'أصعب الملفات في الصيانة (الأقل في MI)',
-        descEn: 'Files with the lowest Maintainability Index (0–100). Files below 65 deserve refactoring.',
-        descAr: 'الملفات الحاصلة على أدنى درجة في مؤشر الصيانة (من 100). الملفات الأقل من 65 تحتاج إعادة هيكلة وتقسيم.',
+        metricId: 4,
+        en: 'Hardest-to-Maintain Files (Lowest Visual Studio MI)',
+        ar: 'أصعب الملفات في الصيانة (الأقل في مؤشر Visual Studio MI)',
+        descEn: 'Files with the lowest Maintainability Index (0–100). Per Microsoft standards: ≥ 20 is good, 10–19 needs caution, < 10 needs refactoring.',
+        descAr: 'الملفات الحاصلة على أدنى درجة في مؤشر الصيانة (من 100). وفق معيار Microsoft: ≥ 20 جيد، 10–19 مقبول بحذر، وأقل من 10 يحتاج إعادة هيكلة.',
+        tone: 'warn'
+    },
+    'Code Duplication - largest duplicated blocks': {
+        metricId: 17,
+        en: 'Largest Duplicated Code Blocks (CPD)',
+        ar: 'أكبر الكتل البرمجية المكررة (أماكن تكرار الكود)',
+        descEn: 'Token-matched duplicated code blocks (≥ 50 tokens, ≥ 6 lines). Extract repeated logic into shared helpers or services.',
+        descAr: 'كتل كود متطابقة على مستوى الـ Tokens (≥ 50 توكن و≥ 6 أسطر) مع الملف وأرقام الأسطر الدقيقة لكل نسخة مكررة.',
         tone: 'warn'
     },
     'CC - most complex functions': {
+        metricId: 5,
         en: 'Most Complex Functions (Highest CC)',
         ar: 'أكثر الدوال تعقيداً (الأعلى في CC)',
         descEn: 'Functions with the most conditional branches and loops. Target ≤ 10 per function.',
@@ -267,6 +301,7 @@ const DETAIL_META = {
         tone: 'warn'
     },
     'Bug-pattern findings': {
+        metricId: 6,
         en: 'Potential Bug Patterns',
         ar: 'أنماط أخطاء برمجية محتملة',
         descEn: 'Suspicious code constructs like swallowed exceptions, unreachable code, or mutable defaults.',
@@ -274,6 +309,7 @@ const DETAIL_META = {
         tone: 'danger'
     },
     'Security findings': {
+        metricId: 14,
         en: 'Security Findings',
         ar: 'الملاحظات والتحذيرات الأمنية',
         descEn: 'Static security patterns detected in source code. High-severity findings should be fixed immediately.',
@@ -281,6 +317,7 @@ const DETAIL_META = {
         tone: 'danger'
     },
     'Structural Traceability - gaps': {
+        metricId: 10,
         en: 'Class Diagram Traceability Gaps',
         ar: 'فجوات مطابقة مخطط الكلاسات',
         descEn: 'Classes, methods, or relations present in the diagram but missing from code (or vice versa).',
@@ -288,6 +325,7 @@ const DETAIL_META = {
         tone: 'info'
     },
     'Behavioral Fidelity - gaps': {
+        metricId: 11,
         en: 'Sequence Diagram Fidelity Gaps',
         ar: 'فجوات مطابقة مخطط التسلسل',
         descEn: 'Sequence diagram messages whose target method or caller invocation could not be verified.',
@@ -295,6 +333,7 @@ const DETAIL_META = {
         tone: 'info'
     },
     'Use Case Coverage - gaps': {
+        metricId: 12,
         en: 'Unmatched Use Cases',
         ar: 'حالات الاستخدام غير المغطاة',
         descEn: 'Use cases from usecases.txt that did not match any class or function name.',
@@ -302,6 +341,7 @@ const DETAIL_META = {
         tone: 'info'
     },
     'Architectural Compliance - violations': {
+        metricId: 13,
         en: 'Architectural Layer Violations',
         ar: 'انتهاكات قواعد الطبقات المعمارية',
         descEn: 'Cross-layer dependencies that violate the rules configured in architecture.json.',
@@ -309,6 +349,7 @@ const DETAIL_META = {
         tone: 'danger'
     },
     'Style - most frequent issues': {
+        metricId: 16,
         en: 'Most Frequent Style Issues',
         ar: 'أكثر مشاكل الأسلوب والتنسيق تكراراً',
         descEn: 'Summary of the top recurring readability/convention findings—fixing these boosts your Style Score fastest.',
@@ -316,6 +357,7 @@ const DETAIL_META = {
         tone: 'info'
     },
     'Style findings (first 100)': {
+        metricId: 16,
         en: 'Detailed Style & Readability Findings (Top 100)',
         ar: 'تفاصيل ملاحظات الأسلوب والتنسيق (أول 100)',
         descEn: 'Exact file locations and line numbers for naming, length, nesting, and documentation findings.',
@@ -399,13 +441,21 @@ function parseDetailItem(sectionKey, raw) {
     }
     if (sectionKey === 'MI - weakest files' && (m = /^(\d+(?:\.\d+)?)\s{2,}(.+)$/.exec(str))) {
         const v = parseFloat(m[1]);
-        const cls = v < 50 ? 'b-poor' : v < 65 ? 'b-acceptable' : v < 80 ? 'b-good' : 'b-excellent';
+        const cls = v < 10 ? 'b-poor' : v < 20 ? 'b-acceptable' : v < 50 ? 'b-good' : 'b-excellent';
         return { badge: `MI ${m[1]}`, badgeCls: cls, primary: m[2], secondary: '' };
     }
     if (sectionKey === 'CBO - most coupled classes' && (m = /^([^:]+):\s*(\d+)\s*\((.*)\)$/.exec(str))) {
         const v = parseInt(m[2], 10);
         const cls = v > 10 ? 'b-poor' : v > 6 ? 'b-acceptable' : 'b-good';
-        return { badge: `CBO ${v}`, badgeCls: cls, primary: m[1], secondary: m[3] };
+        return { badge: `Ce ${v}`, badgeCls: cls, primary: m[1], secondary: m[3] };
+    }
+    if (sectionKey === 'Ca - most depended-on classes (Afferent & Instability)' && (m = /^([^:]+):\s*Ca=(\d+)\s*\((.*)\)$/.exec(str))) {
+        return { badge: `Ca ${m[2]}`, badgeCls: 'b-good', primary: m[1], secondary: m[3] };
+    }
+    if (sectionKey === 'Code Duplication - largest duplicated blocks' && (m = /^(\d+)\s+lines\s+\((\d+)\s+tokens\)\s{2,}(.+)$/.exec(str))) {
+        const lines = parseInt(m[1], 10);
+        const cls = lines >= 25 ? 'b-poor' : 'b-acceptable';
+        return { badge: `${lines}L`, badgeCls: cls, primary: m[3], secondary: `${m[2]} tokens` };
     }
     if (sectionKey === 'LCOM - least cohesive classes' && (m = /^([^:]+):\s*(\d+)$/.exec(str))) {
         const v = parseInt(m[2], 10);
@@ -503,6 +553,19 @@ function renderHtml(rep) {
     const circumference = 2 * Math.PI * 44;
     const dashOffset = (circumference * (1 - overallScore / 100)).toFixed(1);
 
+    const metricById = new Map(enriched.map((m) => [m.id, m]));
+    const detailKeys = Object.keys(rep.details);
+    const detailAnchorByMetric = new Map();
+    detailKeys.forEach((key, idx) => {
+        const dm = DETAIL_META[key];
+        if (dm && dm.metricId && !detailAnchorByMetric.has(dm.metricId)) {
+            detailAnchorByMetric.set(dm.metricId, {
+                anchor: `detail-sec-${idx}`,
+                count: (rep.details[key] || []).length
+            });
+        }
+    });
+
     const priorityItems = enriched
         .filter((m) => m.status === 'poor' || m.status === 'acceptable')
         .sort((a, b) => (a.status === 'poor' ? 0 : 1) - (b.status === 'poor' ? 0 : 1));
@@ -511,6 +574,10 @@ function renderHtml(rep) {
     if (priorityItems.length > 0) {
         const cards = priorityItems.map((m) => {
             const st = STATUS_META[m.status];
+            const link = detailAnchorByMetric.get(m.id);
+            const jumpHtml = link
+                ? `<button type="button" class="jump-btn" onclick="jumpToDetail('${link.anchor}')" data-en="${m.id === 17 ? `View Clones (${link.count}) ↓` : `View Findings (${link.count}) ↓`}" data-ar="${m.id === 17 ? `عرض أماكن التكرار (${link.count}) ↓` : `عرض التفاصيل (${link.count}) ↓`}">${m.id === 17 ? `عرض أماكن التكرار (${link.count}) ↓` : `عرض التفاصيل (${link.count}) ↓`}</button>`
+                : '';
             return `<div class="action-item st-${m.status}">
         <div class="action-top">
           <div class="action-title">
@@ -520,6 +587,7 @@ function renderHtml(rep) {
           <span class="action-val">${escapeHtml(m.display)}</span>
         </div>
         <p class="action-tip" data-en="${escapeHtml(m.meta.tipBadEn)}" data-ar="${escapeHtml(m.meta.tipBadAr)}">${escapeHtml(m.meta.tipBadAr)}</p>
+        ${jumpHtml ? `<div class="action-foot">${jumpHtml}</div>` : ''}
       </div>`;
         }).join('');
         priorityHtml = `<section class="panel priority-panel">
@@ -560,6 +628,11 @@ function renderHtml(rep) {
             ? `<div class="bar-track"><div class="bar-fill fill-${m.status}" style="width:${m.pct}%"></div></div>`
             : `<div class="bar-track"><div class="bar-fill fill-na" style="width:0%"></div></div>`;
 
+        const link = detailAnchorByMetric.get(m.id);
+        const jumpBtn = link
+            ? `<button type="button" class="jump-btn" onclick="jumpToDetail('${link.anchor}')" data-en="${m.id === 17 ? `View Clones (${link.count}) ↓` : `View Details (${link.count}) ↓`}" data-ar="${m.id === 17 ? `عرض أماكن التكرار (${link.count}) ↓` : `عرض التفاصيل (${link.count}) ↓`}">${m.id === 17 ? `عرض أماكن التكرار (${link.count}) ↓` : `عرض التفاصيل (${link.count}) ↓`}</button>`
+            : '';
+
         return `<article class="m-card st-${m.status}" data-status="${m.status}" data-dim="${escapeHtml(m.dimension)}">
       <div class="m-head">
         <div>
@@ -589,7 +662,10 @@ function renderHtml(rep) {
 
       <div class="m-foot">
         <span class="m-note">${escapeHtml(m.note)}</span>
-        <span class="m-src">${escapeHtml(m.source)}</span>
+        <div class="m-foot-right">
+          ${jumpBtn}
+          <span class="m-src">${escapeHtml(m.source)}</span>
+        </div>
       </div>
     </article>`;
     }).join('');
@@ -599,10 +675,21 @@ function renderHtml(rep) {
         return `<button class="chip" data-dim-filter="${escapeHtml(d)}" onclick="setDimFilter('${escapeHtml(d)}')" data-en="${escapeHtml(dm.en)}" data-ar="${escapeHtml(dm.ar)}">${escapeHtml(dm.ar)}</button>`;
     }).join('');
 
-    const detailKeys = Object.keys(rep.details);
     const detailsHtml = detailKeys.length > 0 ? detailKeys.map((key, idx) => {
         const items = rep.details[key];
         const dm = DETAIL_META[key] || { en: key, ar: key, descEn: '', descAr: '', tone: 'info' };
+        const linked = dm.metricId ? metricById.get(dm.metricId) : null;
+        const linkedStatus = linked ? linked.status : 'info';
+        const linkedDim = linked ? linked.dimension : '';
+        const tone = linked
+            ? (linked.status === 'poor' ? 'danger' : linked.status === 'acceptable' ? 'warn' : linked.status === 'excellent' ? 'excellent' : 'info')
+            : dm.tone;
+        const stMeta = linked ? STATUS_META[linked.status] : null;
+        const idTag = linked ? `<span class="m-id">#${linked.id}</span>` : '';
+        const stBadge = stMeta
+            ? `<span class="badge b-${linked.status}" data-en="${escapeHtml(stMeta.en)}" data-ar="${escapeHtml(stMeta.ar)}">${escapeHtml(stMeta.ar)}</span>`
+            : '';
+
         const rowsHtml = items.slice(0, 100).map((item) => {
             const parsed = parseDetailItem(key, item);
             const searchText = escapeHtml(String(item).toLowerCase());
@@ -613,11 +700,14 @@ function renderHtml(rep) {
       </div>`;
         }).join('');
 
-        const openAttr = idx < 3 ? ' open' : '';
-        return `<details class="d-card tone-${dm.tone}"${openAttr}>
+        const shouldOpen = (linked && (linked.status === 'poor' || linked.status === 'acceptable'))
+            || key === 'Code Duplication - largest duplicated blocks'
+            || idx < 2;
+        const openAttr = shouldOpen ? ' open' : '';
+        return `<details id="detail-sec-${idx}" class="d-card tone-${tone}" data-status="${escapeHtml(linkedStatus)}" data-dim="${escapeHtml(linkedDim)}"${openAttr}>
       <summary class="d-sum">
         <div class="d-sum-text">
-          <strong data-en="${escapeHtml(dm.en)}" data-ar="${escapeHtml(dm.ar)}">${escapeHtml(dm.ar)}</strong>
+          <div class="d-sum-head">${idTag}${stBadge}<strong data-en="${escapeHtml(dm.en)}" data-ar="${escapeHtml(dm.ar)}">${escapeHtml(dm.ar)}</strong></div>
           ${dm.descAr ? `<small data-en="${escapeHtml(dm.descEn)}" data-ar="${escapeHtml(dm.descAr)}">${escapeHtml(dm.descAr)}</small>` : ''}
         </div>
         <span class="d-count">${items.length}</span>
@@ -776,8 +866,12 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}
 .tip-na{background:var(--brand-soft);border-color:var(--brand-bd);color:#0369A1}
 .tip-label{font-weight:700;margin-inline-end:6px}
 .m-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--border);font-size:11.5px;color:var(--subtle);margin-top:auto}
+.m-foot-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .m-note{direction:ltr;unicode-bidi:plaintext}
 .m-src{background:var(--surface-2);border:1px solid var(--border);padding:2px 8px;border-radius:6px;font-weight:500}
+.action-foot{margin-top:10px;display:flex;justify-content:flex-end}
+.jump-btn{border:1px solid var(--brand-bd);background:var(--brand-soft);color:var(--brand-dark);padding:4px 10px;border-radius:8px;font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s}
+.jump-btn:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
 
 /* Details Section */
 .details-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
@@ -786,14 +880,17 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}
 .tool-btn{border:1px solid var(--brand-bd);background:var(--brand-soft);color:var(--brand-dark);padding:9px 14px;border-radius:10px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:.15s}
 .tool-btn:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
 
-.d-card{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--surface);overflow:hidden}
+.d-card{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--surface);overflow:hidden;transition:box-shadow .25s ease}
 .d-card.tone-danger{border-inline-start:4px solid var(--pr)}
 .d-card.tone-warn{border-inline-start:4px solid var(--ac)}
 .d-card.tone-info{border-inline-start:4px solid var(--brand)}
+.d-card.tone-excellent{border-inline-start:4px solid var(--ex)}
+.d-card.flash{box-shadow:0 0 0 3px rgba(0,180,255,.35)}
 .d-sum{list-style:none;cursor:pointer;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-2)}
 .d-sum::-webkit-details-marker{display:none}
 .d-sum:hover{background:var(--brand-soft)}
-.d-sum-text strong{display:block;font-size:14.5px}
+.d-sum-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.d-sum-text strong{font-size:14.5px}
 .d-sum-text small{display:block;font-size:12.5px;color:var(--subtle);margin-top:2px}
 .d-count{background:var(--brand);color:#fff;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700;flex-shrink:0}
 .d-list{padding:8px 14px 12px;display:flex;flex-direction:column;gap:6px}
@@ -885,7 +982,7 @@ body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}
   <section class="panel">
     <div class="panel-head">
       <div>
-        <h2 data-en="All 16 Quality Metrics" data-ar="المعايير الـ 16 بالتفصيل">المعايير الـ 16 بالتفصيل</h2>
+        <h2 data-en="All 17 Quality Metrics" data-ar="المعايير الـ 17 بالتفصيل">المعايير الـ 17 بالتفصيل</h2>
         <p class="panel-sub" data-en="Each card explains what the metric measures, its target scale, your score, and how to improve it." data-ar="توضح كل بطاقة ماذا يقيس المعيار، والمقياس المستهدف، ودرجة مشروعك الحالية، ونصيحة عملية لتحسينها.">توضح كل بطاقة ماذا يقيس المعيار، والمقياس المستهدف، ودرجة مشروعك الحالية، ونصيحة عملية لتحسينها.</p>
       </div>
     </div>
@@ -947,17 +1044,22 @@ function setLang(lang) {
   document.getElementById('btn-en').classList.toggle('active', lang === 'en');
 }
 
+function matchesActiveFilters(st, dim) {
+  const okSt = activeStatus === 'all'
+    || (activeStatus === 'attention' && (st === 'poor' || st === 'acceptable'))
+    || (activeStatus === 'healthy' && (st === 'excellent' || st === 'good'))
+    || st === activeStatus;
+  const okDim = activeDim === 'all' || dim === activeDim;
+  return okSt && okDim;
+}
+
 function applyMetricFilters() {
   document.querySelectorAll('#metrics-grid .m-card').forEach((card) => {
-    const st = card.dataset.status;
-    const dim = card.dataset.dim;
-    const okSt = activeStatus === 'all'
-      || (activeStatus === 'attention' && (st === 'poor' || st === 'acceptable'))
-      || (activeStatus === 'healthy' && (st === 'excellent' || st === 'good'))
-      || st === activeStatus;
-    const okDim = activeDim === 'all' || dim === activeDim;
-    card.classList.toggle('hidden', !(okSt && okDim));
+    const ok = matchesActiveFilters(card.dataset.status, card.dataset.dim);
+    card.classList.toggle('hidden', !ok);
   });
+  const inp = document.getElementById('detail-search');
+  filterDetails(inp ? inp.value : '');
 }
 
 function setStatusFilter(st) {
@@ -973,17 +1075,38 @@ function setDimFilter(dim) {
 }
 
 function filterDetails(q) {
-  const term = q.trim().toLowerCase();
+  const term = (q || '').trim().toLowerCase();
   document.querySelectorAll('#details-wrap .d-card').forEach((card) => {
+    const st = card.dataset.status || '';
+    const dim = card.dataset.dim || '';
+    const filterOk = (!st || st === 'info')
+      ? (activeStatus === 'all' && activeDim === 'all')
+      : matchesActiveFilters(st, dim);
     let visible = 0;
     card.querySelectorAll('.d-row').forEach((row) => {
       const match = !term || (row.dataset.search || '').includes(term);
       row.classList.toggle('hidden', !match);
       if (match) visible += 1;
     });
-    card.style.display = term && visible === 0 ? 'none' : '';
-    if (term && visible > 0) card.open = true;
+    const show = filterOk && (!term || visible > 0);
+    card.style.display = show ? '' : 'none';
+    if (show && term && visible > 0) card.open = true;
   });
+}
+
+function jumpToDetail(anchorId) {
+  let el = document.getElementById(anchorId);
+  if (!el) return;
+  if (el.style.display === 'none') {
+    setStatusFilter('all');
+    setDimFilter('all');
+    const inp = document.getElementById('detail-search');
+    if (inp && inp.value) { inp.value = ''; filterDetails(''); }
+  }
+  el.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1200);
 }
 
 function toggleAllDetails(open) {

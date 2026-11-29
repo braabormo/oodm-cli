@@ -1,7 +1,7 @@
 {
   "name": "oodm-cli",
-  "version": "2.1.0",
-  "description": "Measure 16 object-oriented design and code-quality metrics across Python, Java, C#, JS/TS, and C++",
+  "version": "2.2.0",
+  "description": "Measure 17 object-oriented design and code-quality metrics across Python, Java, C#, JS/TS, and C++",
   "main": "src/index.js",
   "bin": {
     "oodm-cli": "bin/cli.js"

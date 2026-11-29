@@ -5,6 +5,34 @@ const path = require('path');
 const { LANGS, FAM, groupOf, toPosix } = require('./parsers');
 
 const LINE_LIMIT = 100;
+const LINE_LIMITS = {
+    python: 100,
+    ruby: 100,
+    dart: 100,
+    rust: 100,
+    csharp: 120,
+    java: 120,
+    kotlin: 120,
+    swift: 120,
+    cpp: 120,
+    c: 120,
+    js: 120,
+    php: 120,
+    go: 120
+};
+
+function lineLimitFor(lang) {
+    const family = LANGS[lang] ? LANGS[lang].family : lang;
+    return LINE_LIMITS[family] || LINE_LIMIT;
+}
+
+const IMPORT_SKIP_TYPES = new Set([
+    'using_directive', 'extern_alias_directive',
+    'import_declaration', 'package_declaration',
+    'import_statement', 'import_from_statement',
+    'import_header', 'package_header',
+    'preproc_include', 'use_declaration', 'namespace_use_declaration'
+]);
 
 const DEC_TYPES = new Set([
     'if_statement', 'elif_clause', 'else_if_clause', 'if_expression', 'if_element',
@@ -203,8 +231,233 @@ function firstChildOfTypes(n, types) {
     return null;
 }
 
+function skipCSharpWsAndComments(text, i) {
+    const len = text.length;
+    while (i < len) {
+        const ch = text[i];
+        if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+            i++;
+        } else if (ch === '/' && text[i + 1] === '/') {
+            i += 2;
+            while (i < len && text[i] !== '\n') i++;
+        } else if (ch === '/' && text[i + 1] === '*') {
+            i += 2;
+            while (i < len && !(text[i] === '*' && text[i + 1] === '/')) i++;
+            i += 2;
+        } else {
+            break;
+        }
+    }
+    return i;
+}
+
+function skipBalanced(text, i, openCh, closeCh) {
+    const len = text.length;
+    if (text[i] !== openCh) return i;
+    let depth = 0;
+    let inStr = null;
+    let verbatim = false;
+    while (i < len) {
+        const ch = text[i];
+        if (inStr) {
+            if (verbatim && ch === '"' && text[i + 1] === '"') {
+                i += 2;
+                continue;
+            }
+            if (!verbatim && ch === '\\') {
+                i += 2;
+                continue;
+            }
+            if (ch === inStr) {
+                inStr = null;
+                verbatim = false;
+            }
+            i++;
+            continue;
+        }
+        if (ch === '/' && text[i + 1] === '/') {
+            i += 2;
+            while (i < len && text[i] !== '\n') i++;
+            continue;
+        }
+        if (ch === '/' && text[i + 1] === '*') {
+            i += 2;
+            while (i < len && !(text[i] === '*' && text[i + 1] === '/')) i++;
+            i += 2;
+            continue;
+        }
+        if (ch === '@' && text[i + 1] === '"') {
+            inStr = '"';
+            verbatim = true;
+            i += 2;
+            continue;
+        }
+        if (ch === '"' || ch === '\'') {
+            inStr = ch;
+            verbatim = false;
+            i++;
+            continue;
+        }
+        if (ch === openCh) depth++;
+        else if (ch === closeCh) {
+            depth--;
+            if (depth === 0) return i + 1;
+        }
+        i++;
+    }
+    return len;
+}
+
+function extractCSharpParamNames(paramListText) {
+    const out = [];
+    const inner = paramListText.slice(1, -1);
+    const parts = [];
+    let start = 0;
+    let dParen = 0;
+    let dAngle = 0;
+    let dBrack = 0;
+    let dBrace = 0;
+    let inStr = null;
+    let verbatim = false;
+
+    for (let i = 0; i < inner.length; i++) {
+        const ch = inner[i];
+        if (inStr) {
+            if (verbatim && ch === '"' && inner[i + 1] === '"') { i++; continue; }
+            if (!verbatim && ch === '\\') { i++; continue; }
+            if (ch === inStr) { inStr = null; verbatim = false; }
+            continue;
+        }
+        if (ch === '/' && inner[i + 1] === '/') {
+            while (i < inner.length && inner[i] !== '\n') i++;
+            continue;
+        }
+        if (ch === '/' && inner[i + 1] === '*') {
+            i += 2;
+            while (i < inner.length && !(inner[i] === '*' && inner[i + 1] === '/')) i++;
+            i++;
+            continue;
+        }
+        if (ch === '@' && inner[i + 1] === '"') { inStr = '"'; verbatim = true; i++; continue; }
+        if (ch === '"' || ch === '\'') { inStr = ch; verbatim = false; continue; }
+        if (ch === '(') dParen++;
+        else if (ch === ')') dParen = Math.max(0, dParen - 1);
+        else if (ch === '<') dAngle++;
+        else if (ch === '>') dAngle = Math.max(0, dAngle - 1);
+        else if (ch === '[') dBrack++;
+        else if (ch === ']') dBrack = Math.max(0, dBrack - 1);
+        else if (ch === '{') dBrace++;
+        else if (ch === '}') dBrace = Math.max(0, dBrace - 1);
+        else if (ch === ',' && dParen === 0 && dAngle === 0 && dBrack === 0 && dBrace === 0) {
+            parts.push(inner.slice(start, i));
+            start = i + 1;
+        }
+    }
+    parts.push(inner.slice(start));
+
+    for (const rawPart of parts) {
+        // Strip comments
+        let p = rawPart.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        if (!p) continue;
+        // Strip default value '= ...' at top level
+        let eqIdx = -1;
+        let dp = 0, da = 0, db = 0, dc = 0;
+        let s = null;
+        for (let i = 0; i < p.length; i++) {
+            const ch = p[i];
+            if (s) {
+                if (ch === '\\') { i++; continue; }
+                if (ch === s) s = null;
+                continue;
+            }
+            if (ch === '"' || ch === '\'') { s = ch; continue; }
+            if (ch === '(') dp++;
+            else if (ch === ')') dp = Math.max(0, dp - 1);
+            else if (ch === '<') da++;
+            else if (ch === '>') da = Math.max(0, da - 1);
+            else if (ch === '[') db++;
+            else if (ch === ']') db = Math.max(0, db - 1);
+            else if (ch === '{') dc++;
+            else if (ch === '}') dc = Math.max(0, dc - 1);
+            else if (ch === '=' && dp === 0 && da === 0 && db === 0 && dc === 0) {
+                eqIdx = i;
+                break;
+            }
+        }
+        if (eqIdx !== -1) p = p.slice(0, eqIdx).trim();
+        const m = /@?([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(p);
+        if (m) out.push(m[1]);
+    }
+    return out;
+}
+
+function parseCSharpTypeHeader(text) {
+    const res = { name: null, kind: null, isStaticClass: false, primaryParams: [], primaryTypeRefs: [] };
+    if (!text) return res;
+    let i = 0;
+    const len = text.length;
+    let hasStatic = false;
+
+    while (i < len) {
+        i = skipCSharpWsAndComments(text, i);
+        if (i >= len) break;
+        const ch = text[i];
+        if (ch === '[') {
+            i = skipBalanced(text, i, '[', ']');
+            continue;
+        }
+        if (ch === '{' || ch === ';' || ch === '(' || ch === ':') break;
+        const m = /^@?[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i));
+        if (!m) { i++; continue; }
+        const word = m[0];
+        i += word.length;
+        if (word === 'static') {
+            hasStatic = true;
+            continue;
+        }
+        if (word === 'class' || word === 'struct' || word === 'interface' || word === 'enum' || word === 'record') {
+            let kind = word;
+            if (word === 'record') {
+                const nextPos = skipCSharpWsAndComments(text, i);
+                const sub = /^(class|struct)\b/.exec(text.slice(nextPos));
+                if (sub) i = nextPos + sub[0].length;
+            }
+            res.kind = kind;
+            res.isStaticClass = hasStatic && kind === 'class';
+            i = skipCSharpWsAndComments(text, i);
+            const nm = /^@?([A-Za-z_][A-Za-z0-9_]*)/.exec(text.slice(i));
+            if (nm) {
+                res.name = nm[1];
+                i += nm[0].length;
+            }
+            i = skipCSharpWsAndComments(text, i);
+            if (text[i] === '<') {
+                i = skipBalanced(text, i, '<', '>');
+                i = skipCSharpWsAndComments(text, i);
+            }
+            if (text[i] === '(') {
+                const end = skipBalanced(text, i, '(', ')');
+                if (end > i + 1) {
+                    const paramText = text.slice(i, end);
+                    res.primaryParams = extractCSharpParamNames(paramText);
+                    const cleaned = paramText.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|""|[^"\\])*"/g, '');
+                    for (const tm of cleaned.matchAll(/\b([A-Z][A-Za-z0-9_]*)\b/g)) {
+                        res.primaryTypeRefs.push(tm[1]);
+                    }
+                }
+            }
+            break;
+        }
+    }
+    return res;
+}
+
 function nodeName(n, family) {
     if (!n) return null;
+    if (family === 'csharp' && FAM.csharp.classes.has(n.type)) {
+        const hdr = parseCSharpTypeHeader(n.text);
+        if (hdr.name) return hdr.name;
+    }
     if (family === 'cpp' || family === 'c') {
         let d = n.childForFieldName('declarator');
         while (d && (d.type === 'function_declarator' || d.type === 'pointer_declarator' ||
@@ -280,6 +533,9 @@ function heritage(cnode, fam, family) {
 
     function walk(n, inImpl) {
         if (TYPE_ARG_NODES.has(n.type)) return;
+        if (family === 'csharp' && (n.type === 'argument_list' || (n.type === 'ERROR' && n.text.trimStart().startsWith('(')))) {
+            return;
+        }
         if (n.childCount === 0) {
             if (n.type.endsWith('identifier') || n.type === 'name' || n.type === 'constant') {
                 const txt = n.text;
@@ -699,11 +955,13 @@ function extractClassesFromTree(root, rel, lang) {
             }
             const head = n.text.slice(0, 60);
             const isIface = /\babstract\s+interface\s+class\b|\binterface\s+class\b/.test(head);
+            const isEnum = n.type === 'enum_declaration';
             const { refs, calls } = scanClass(n, 'dart');
             classes.push({
                 name, rel, line: n.startPosition.row + 1, bases,
                 methods: [...methods], mfields, allFields: fields, refs, calls,
-                statics, impls, isInterface: isIface, group: groupOf(lang), key: ''
+                statics, impls, isInterface: isIface, isEnum, isRecord: false, isStaticClass: false,
+                group: groupOf(lang), key: ''
             });
             continue;
         }
@@ -755,6 +1013,11 @@ function extractClassesFromTree(root, rel, lang) {
         }
 
         // Java, C#, JS/TS, C++, C, PHP, Kotlin, Swift, Rust
+        let csHeader = null;
+        if (family === 'csharp') {
+            csHeader = parseCSharpTypeHeader(n.text);
+            for (const p of csHeader.primaryParams) fields.add(p);
+        }
         if (family === 'kotlin') {
             // Primary constructor val/var properties
             const pctor = firstChildOfTypes(n, new Set(['primary_constructor']));
@@ -832,11 +1095,18 @@ function extractClassesFromTree(root, rel, lang) {
         }
         const isIface = fam.iface.has(n.type) ||
             (family === 'kotlin' && /^\s*(?:[a-z]+\s+)*interface\b/.test(n.text.slice(0, 60)));
+        const isEnum = n.type === 'enum_declaration' || n.type === 'enum_item';
+        const isRecord = n.type === 'record_declaration' || (csHeader !== null && csHeader.kind === 'record');
+        const isStaticClass = csHeader !== null && csHeader.isStaticClass;
         const { refs, calls } = scanClass(n, family);
+        if (csHeader && csHeader.primaryTypeRefs.length > 0) {
+            for (const tr of csHeader.primaryTypeRefs) refs.add(tr);
+        }
         classes.push({
             name, rel, line: n.startPosition.row + 1, bases,
             methods: [...methods], mfields, allFields: fields, refs, calls,
-            statics, impls, isInterface: isIface, group: groupOf(lang), key: ''
+            statics, impls, isInterface: isIface, isEnum, isRecord, isStaticClass,
+            group: groupOf(lang), key: ''
         });
     }
 
@@ -951,7 +1221,8 @@ function extractFunctions(root, rel, lang) {
         owner = owner || enclosingPrefix(n, fam, family);
         const qual = owner ? `${owner}.${nm}` : nm;
         const ccTarget = family === 'dart' ? info.body : n;
-        out.push({ qual, cc: ccOfNode(ccTarget, fam, family), rel, line: n.startPosition.row + 1 });
+        const fnStats = tokenStats(ccTarget, ccTarget.text, lang);
+        out.push({ qual, cc: ccOfNode(ccTarget, fam, family), rel, line: n.startPosition.row + 1, stats: fnStats });
     }
     return out;
 }
@@ -1099,10 +1370,11 @@ function styleScan(root, src, rel, lang, isInit, checkDocs) {
 
     const add = (category, message, line) => out.push({ category, message, file: rel, line });
 
+    const lineLimit = lineLimitFor(lang);
     const lines = src.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-        if (lines[i].length > LINE_LIMIT) {
-            add('convention', `line too long (${lines[i].length} > ${LINE_LIMIT})`, i + 1);
+        if (lines[i].length > lineLimit) {
+            add('convention', `line too long (${lines[i].length} > ${lineLimit})`, i + 1);
         }
     }
 
@@ -1364,7 +1636,24 @@ function extractPythonImports(root) {
     return imports;
 }
 
-function analyzeSource(src, rel, lang, parser, checkDocs, filePath = rel) {
+function extractCodeTokens(root) {
+    const out = [];
+    const stack = [root];
+    while (stack.length > 0) {
+        const n = stack.pop();
+        if (n.type.includes('comment') || IMPORT_SKIP_TYPES.has(n.type)) continue;
+        if (n.childCount === 0) {
+            if (n.endIndex === n.startIndex) continue;
+            const txt = n.text.trim();
+            if (txt) out.push({ tok: txt, row: n.startPosition.row + 1 });
+            continue;
+        }
+        for (let i = n.childCount - 1; i >= 0; i--) stack.push(n.child(i));
+    }
+    return out;
+}
+
+function analyzeSource(src, rel, lang, parser, checkDocs = false, filePath = rel) {
     if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
     const isInit = lang === 'python' && path.basename(rel) === '__init__.py';
 
@@ -1374,19 +1663,20 @@ function analyzeSource(src, rel, lang, parser, checkDocs, filePath = rel) {
         const { classes, pendingMethods } = extractClassesFromTree(root, rel, lang);
         const funcs = extractFunctions(root, rel, lang);
         const stats = tokenStats(root, src, lang);
+        const tokens = extractCodeTokens(root);
         const sec = securityScan(src, rel, lang);
-        const bugs = bugScan(root, src, lang);
+        const bugs = bugScan(root, src, rel, lang);
         const style = styleScan(root, src, rel, lang, isInit, checkDocs);
         const pyImports = lang === 'python' ? extractPythonImports(root) : [];
         return {
-            info: { path: filePath, rel, lang, isInit, classes, pendingMethods, funcs, stats, sec, bugs, style, pyImports }
+            info: { path: filePath, rel, lang, isInit, classes, pendingMethods, funcs, stats, tokens, sec, bugs, style, pyImports }
         };
     } finally {
         tree.delete();
     }
 }
 
-function analyzeFile(filePath, rootDir, lang, parser, checkDocs) {
+function analyzeFile(filePath, rootDir, lang, parser, checkDocs = false) {
     const rel = toPosix(path.relative(rootDir, filePath));
     const stat = fs.statSync(filePath);
     if (stat.size > 2000000) {
@@ -1459,6 +1749,9 @@ function buildClasses(fileInfos) {
 
 module.exports = {
     LINE_LIMIT,
+    LINE_LIMITS,
+    lineLimitFor,
+    parseCSharpTypeHeader,
     dunder,
     analyzeSource,
     analyzeFile,

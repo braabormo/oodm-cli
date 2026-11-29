@@ -5,7 +5,10 @@ const path = require('path');
 const pkg = require('../package.json');
 const { langOf, isTestPath, collectFiles, getParser } = require('./parsers');
 const { analyzeFile, buildClasses } = require('./analyzers');
-const { cboMap, lcom, ditMap, nocMap, polymorphismFactor, reuseIndex, maintainabilityIndex } = require('./metrics');
+const {
+    couplingMetrics, lcom, ditMap, nocMap, polymorphismFactor,
+    reuseIndex, fileMaintainabilityIndex, codeDuplication
+} = require('./metrics');
 const {
     findInputs, findCoverageReport, readCoverageReport,
     parseClassDiagram, checkStructure, parseSequence, checkSequence,
@@ -15,7 +18,7 @@ const { renderTable, renderCsv, renderMd, renderHtml } = require('./render');
 
 const VERSION = pkg.version || '2.0.0';
 
-const HELP_TEXT = `oodm ${VERSION} - measure 16 object-oriented design / code-quality metrics in one command.
+const HELP_TEXT = `oodm ${VERSION} - measure 17 object-oriented design / code-quality metrics in one command.
 Supports Python, Java, C#, JS/TS, C/C++, Dart (Flutter), PHP, Kotlin, Swift, Go, Rust, and Ruby.
 
 Usage:
@@ -24,7 +27,8 @@ Usage:
 Options:
   --format <type>          table | json | csv | md | html (default: html)
   --out <file>             output file (default: oodm-report.html for HTML)
-  --no-docstring-check     exclude missing documentation from style findings
+  --check-docstrings       include missing documentation in style findings (off by default)
+  --no-docstring-check     exclude missing documentation from style findings (default)
   --details                print worst offenders and diagram gaps (with --format table)
   --limit <n>              items per section with --details (default: 10)
   --include-tests          include test files in design metrics
@@ -44,7 +48,7 @@ function parseArgs(argv) {
         path: '.',
         format: 'html',
         out: null,
-        noDocstringCheck: false,
+        checkDocstrings: false,
         details: false,
         limit: 10,
         includeTests: false,
@@ -70,7 +74,8 @@ function parseArgs(argv) {
         let raw = argv[i];
         if (raw === '-h' || raw === '--help') { args.help = true; continue; }
         if (raw === '-v' || raw === '--version') { args.version = true; continue; }
-        if (raw === '--no-docstring-check') { args.noDocstringCheck = true; continue; }
+        if (raw === '--check-docstrings') { args.checkDocstrings = true; continue; }
+        if (raw === '--no-docstring-check') { args.checkDocstrings = false; continue; }
         if (raw === '--details') { args.details = true; continue; }
         if (raw === '--include-tests') { args.includeTests = true; continue; }
 
@@ -141,7 +146,7 @@ async function analyze(a) {
             continue;
         }
         try {
-            const res = analyzeFile(fp, root, lang, parser, !a.noDocstringCheck);
+            const res = analyzeFile(fp, root, lang, parser, Boolean(a.checkDocstrings));
             if (res.error) errors.push(res.error);
             else infos.push(res.info);
         } catch (err) {
@@ -171,17 +176,35 @@ async function analyze(a) {
 
     // 1-3 Reusability
     if (classKeys.length > 0) {
-        const cb = cboMap(classes);
-        const cboEntries = Object.entries(cb).map(([n, s]) => [n, s.size]);
+        const { ce, ca, instability } = couplingMetrics(classes);
+        const cboEntries = Object.entries(ce).map(([n, s]) => [n, s.size]);
         const avgCbo = cboEntries.reduce((acc, [, v]) => acc + v, 0) / cboEntries.length;
         cboEntries.sort((x, y) => y[1] - x[1]);
         const [worstCboName, worstCboVal] = cboEntries[0];
+
+        const caEntries = Object.entries(ca).map(([n, s]) => [n, s.size]);
+        const avgCa = caEntries.reduce((acc, [, v]) => acc + v, 0) / caEntries.length;
+        const instVals = Object.values(instability).filter((v) => v !== null);
+        const avgInst = instVals.length ? instVals.reduce((acc, v) => acc + v, 0) / instVals.length : null;
+        const instSummary = avgInst !== null ? `, avg I ${avgInst.toFixed(2)}` : '';
+
         addRow(1, 'Coupling Between Objects (CBO)', 'Reusability', avgCbo, avgCbo.toFixed(2), 'lower', 'native',
-            `avg per class; max ${worstCboVal} (${worstCboName})`);
+            `efferent (Ce) avg/class; max ${worstCboVal} (${worstCboName}); avg Ca ${avgCa.toFixed(2)}${instSummary}`);
         details['CBO - most coupled classes'] = cboEntries.slice(0, 10).map(([n, v]) => {
-            const peers = [...cb[n]].sort().slice(0, 6).join(', ');
-            return `${n}: ${v} (${peers}${v > 6 ? ', ...' : ''})`;
+            const peers = [...ce[n]].sort().slice(0, 6).join(', ');
+            const aCnt = ca[n].size;
+            const iVal = instability[n] !== null ? instability[n].toFixed(2) : 'N/A';
+            const peerPart = peers ? ` | ${peers}${v > 6 ? ', ...' : ''}` : '';
+            return `${n}: ${v} (Ca=${aCnt}, I=${iVal}${peerPart})`;
         });
+        const topCa = caEntries.filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]).slice(0, 10);
+        if (topCa.length > 0) {
+            details['Ca - most depended-on classes (Afferent & Instability)'] = topCa.map(([n, aCnt]) => {
+                const eCnt = ce[n].size;
+                const iVal = instability[n] !== null ? instability[n].toFixed(2) : 'N/A';
+                return `${n}: Ca=${aCnt} (Ce=${eCnt}, I=${iVal})`;
+            });
+        }
 
         const lcEntries = Object.entries(classes)
             .map(([n, c]) => [n, lcom(c)])
@@ -191,7 +214,7 @@ async function analyze(a) {
             lcEntries.sort((x, y) => y[1] - x[1]);
             const [wlName, wlVal] = lcEntries[0];
             addRow(2, 'Lack of Cohesion in Methods (LCOM)', 'Reusability', avgL, avgL.toFixed(2), 'lower', 'native',
-                `CK definition; avg across ${lcEntries.length} concrete classes (interfaces excluded); max ${wlVal} (${wlName})`);
+                `CK definition; avg across ${lcEntries.length} concrete classes (interfaces, static, enums, records excluded); max ${wlVal} (${wlName})`);
             details['LCOM - least cohesive classes'] = lcEntries.slice(0, 10).map(([n, v]) => `${n}: ${v}`);
         } else {
             addRow(2, 'Lack of Cohesion in Methods (LCOM)', 'Reusability', null, '', 'lower', 'native',
@@ -218,22 +241,20 @@ async function analyze(a) {
 
     // 4-6 Maintainability
     const funcs = infos.flatMap((fi) => fi.funcs);
-    const ccByFile = {};
-    for (const fn of funcs) ccByFile[fn.rel] = (ccByFile[fn.rel] || 0) + fn.cc;
 
     const fileMi = [];
     for (const fi of infos) {
-        const v = maintainabilityIndex(fi.stats, ccByFile[fi.rel] || 0);
+        const v = fileMaintainabilityIndex(fi);
         if (v !== null) fileMi.push([v, fi.rel]);
     }
     if (fileMi.length > 0) {
         fileMi.sort((x, y) => x[0] - y[0]);
         const miAvg = fileMi.reduce((acc, [v]) => acc + v, 0) / fileMi.length;
-        addRow(4, 'Maintainability Index (MI)', 'Maintainability', miAvg, miAvg.toFixed(1), 'higher', 'native',
-            `0-100, mean of files; min ${fileMi[0][0].toFixed(1)}`);
+        addRow(4, 'Maintainability Index (MI)', 'Maintainability', miAvg, miAvg.toFixed(1), 'higher', 'native (VS)',
+            `Visual Studio MI (0-100), avg of function MIs per file; min ${fileMi[0][0].toFixed(1)}`);
         details['MI - weakest files'] = fileMi.slice(0, 15).map(([v, name]) => `${v.toFixed(1)}  ${name}`);
     } else {
-        addRow(4, 'Maintainability Index (MI)', 'Maintainability', null, '', 'higher', 'native', 'no code');
+        addRow(4, 'Maintainability Index (MI)', 'Maintainability', null, '', 'higher', 'native (VS)', 'no code');
     }
 
     if (funcs.length > 0) {
@@ -271,8 +292,13 @@ async function analyze(a) {
         addRow(8, 'Number of Children (NOC)', 'Extensibility', nocAvg, nocAvg.toFixed(2), '', 'native',
             `avg per class; max ${nmEntries[0][1]} (${nmEntries[0][0]})`);
         const pf = polymorphismFactor(classes);
-        addRow(9, 'Polymorphism Factor (PF)', 'Extensibility', pf, pf.toFixed(3), 'higher', 'native (MOOD)',
-            'overridden / (new methods x descendants), 0..1');
+        if (pf !== null) {
+            addRow(9, 'Polymorphism Factor (PF)', 'Extensibility', pf, pf.toFixed(3), 'higher', 'native (MOOD)',
+                'overridden / (new methods x descendants), 0..1');
+        } else {
+            addRow(9, 'Polymorphism Factor (PF)', 'Extensibility', null, '', 'higher', 'native (MOOD)',
+                'not applicable: no inheritance hierarchy (composition-based design)');
+        }
     } else {
         addRow(7, 'Depth of Inheritance Tree (DIT)', 'Extensibility', null, '', '', 'native', NA_CLS);
         addRow(8, 'Number of Children (NOC)', 'Extensibility', null, '', '', 'native', NA_CLS);
@@ -378,9 +404,23 @@ async function analyze(a) {
         for (const x of stAll) catCounts[x.category] = (catCounts[x.category] || 0) + 1;
         const catNote = Object.entries(catCounts).sort().map(([k, v]) => `${v} ${k}`).join(', ');
         addRow(16, 'Style / Readability Score', 'Maintainability', score, `${score.toFixed(2)}/10`, 'higher', 'native',
-            'pylint-like formula' + (catNote ? '; ' + catNote : ''));
+            'pylint-like; language-aware line limit' + (catNote ? '; ' + catNote : ''));
     } else {
         addRow(16, 'Style / Readability Score', 'Maintainability', null, '', 'higher', 'native', 'no code');
+    }
+
+    // 17 Code Duplication (%)
+    const dup = codeDuplication(infos);
+    if (dup.pct !== null) {
+        addRow(17, 'Code Duplication (%)', 'Maintainability', dup.pct, `${dup.pct.toFixed(1)}%`, 'lower', 'native (CPD)',
+            `${dup.duplicatedLines} / ${dup.totalSloc} SLOC duplicated (${dup.blocks.length} clone pair(s))`);
+        if (dup.blocks.length > 0) {
+            details['Code Duplication - largest duplicated blocks'] = dup.blocks.slice(0, 100).map(
+                (b) => `${b.lines} lines (${b.tokens} tokens)  ${b.fileA}:${b.startA}-${b.endA} <-> ${b.fileB}:${b.startB}-${b.endB}`
+            );
+        }
+    } else {
+        addRow(17, 'Code Duplication (%)', 'Maintainability', null, '', 'lower', 'native (CPD)', 'no code');
     }
 
     const freq = {};
